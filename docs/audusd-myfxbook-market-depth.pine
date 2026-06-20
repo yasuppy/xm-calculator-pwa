@@ -1,0 +1,176 @@
+//@version=6
+indicator("AUDUSD Myfxbook Market Depth Snapshot", overlay=true, max_lines_count=500, max_labels_count=50)
+
+// Source: Myfxbook AUDUSD Forex Sentiment page.
+// Snapshot checked from the open Chrome tab on 2026-06-07.
+// TradingView Pine Script cannot fetch this external page automatically, so update
+// the arrays below when you want to refresh the snapshot.
+
+displaySide = input.string("Both", "Display side", options=["Both", "Bids only", "Asks only"])
+minLots = input.float(5.0, "Minimum lots to show", minval=0.0, step=0.1)
+maxLevels = input.int(40, "Max levels per side", minval=1, maxval=200)
+axisOffsetBars = input.int(60, "Depth axis offset bars", minval=0, maxval=300)
+maxBarLength = input.int(120, "Max bar length", minval=20, maxval=200)
+showAxisLabels = input.bool(true, "Show Buy/Sell axis labels")
+showPanel = input.bool(true, "Show snapshot panel")
+warnSymbol = input.bool(true, "Warn when chart is not AUDUSD")
+
+bidColor = input.color(color.rgb(34, 160, 90), "Bid/Long color")
+askColor = input.color(color.rgb(220, 65, 55), "Ask/Short color")
+maxAbsLots = input.float(100.0, "Color scale max lots", minval=1.0, step=1.0)
+
+var array<float> bidPrices = array.from(
+     0.725, 0.716, 0.715, 0.718, 0.726, 0.717, 0.714, 0.724, 0.719, 0.709,
+     0.720, 0.722, 0.712, 0.702, 0.663, 0.704, 0.666, 0.669, 0.670, 0.711,
+     0.727, 0.708, 0.723, 0.671, 0.673, 0.721, 0.675, 0.676, 0.710, 0.678,
+     0.713, 0.651, 0.680, 0.728, 0.685, 0.707, 0.689, 0.700, 0.692, 0.729,
+     0.739, 0.661, 0.705, 0.706, 0.656, 0.690, 0.668, 0.672, 0.653, 0.667,
+     0.747, 0.652, 0.691, 0.696, 0.662, 0.693, 0.779, 0.659, 0.812, 0.660,
+     0.665, 0.699, 0.655, 0.664, 0.703, 0.790, 0.658, 0.701, 0.741, 0.749,
+     0.756, 0.760, 0.764, 0.765, 0.813, 0.814, 0.815, 0.674, 0.682, 0.684,
+     0.687, 0.776, 0.799)
+
+var array<float> bidLots = array.from(
+     72.46, 60.33, 46.93, 46.54, 45.04, 39.94, 36.80, 27.36, 25.46, 13.36,
+     12.87, 11.48, 9.27, 8.59, 7.07, 6.65, 6.44, 6.08, 6.00, 5.93,
+     5.76, 5.42, 4.88, 4.46, 4.17, 4.16, 3.69, 3.35, 3.24, 3.04,
+     2.91, 2.89, 2.81, 2.69, 2.52, 1.12, 1.01, 0.71, 0.36, 0.30,
+     0.30, 0.24, 0.24, 0.19, 0.13, 0.13, 0.10, 0.10, 0.09, 0.08,
+     0.08, 0.07, 0.07, 0.07, 0.06, 0.06, 0.06, 0.05, 0.05, 0.04,
+     0.04, 0.04, 0.03, 0.03, 0.03, 0.03, 0.02, 0.02, 0.02, 0.02,
+     0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.01, 0.01, 0.01,
+     0.01, 0.01, 0.01)
+
+var array<float> askPrices = array.from(
+     0.653, 0.654, 0.716, 0.652, 0.724, 0.681, 0.717, 0.679, 0.715, 0.712,
+     0.718, 0.683, 0.671, 0.662, 0.704, 0.657, 0.655, 0.660, 0.650, 0.705,
+     0.680, 0.714, 0.689, 0.709, 0.688, 0.670, 0.664, 0.669, 0.656, 0.700,
+     0.694, 0.713, 0.682, 0.685, 0.706, 0.663, 0.674, 0.691, 0.676, 0.719,
+     0.711, 0.690, 0.687, 0.661, 0.675, 0.647, 0.710, 0.677, 0.701, 0.692,
+     0.658, 0.684, 0.659, 0.665, 0.673, 0.678, 0.722, 0.693, 0.696, 0.720,
+     0.695, 0.645, 0.698, 0.721, 0.707, 0.708, 0.672, 0.644, 0.702, 0.726,
+     0.686, 0.649, 0.697, 0.668, 0.642, 0.703, 0.643, 0.648, 0.666, 0.617,
+     0.636, 0.625, 0.616, 0.629, 0.651, 0.723, 0.725, 0.667, 0.615, 0.699,
+     0.646, 0.640, 0.614, 0.630, 0.633, 0.624, 0.639, 0.641, 0.638, 0.637,
+     0.618, 0.620, 0.622, 0.623, 0.628, 0.619, 0.635, 0.727, 0.632, 0.621,
+     0.634, 0.627, 0.728, 0.626, 0.631, 0.776)
+
+var array<float> askLots = array.from(
+     99.15, 81.43, 72.71, 69.97, 64.92, 64.10, 44.83, 35.52, 32.62, 32.23,
+     32.16, 31.57, 31.49, 28.25, 28.01, 26.20, 24.72, 24.37, 23.89, 23.89,
+     21.60, 20.95, 20.80, 20.76, 19.92, 18.86, 18.61, 18.58, 18.38, 16.89,
+     15.99, 15.93, 15.18, 15.06, 15.06, 14.72, 14.43, 14.20, 13.90, 12.60,
+     12.06, 11.99, 11.95, 11.88, 10.98, 10.95, 10.53, 10.34, 10.18, 10.11,
+     9.26, 9.25, 9.05, 8.05, 8.03, 7.90, 7.49, 7.23, 7.21, 7.16,
+     6.53, 6.31, 6.07, 5.44, 5.07, 5.02, 4.93, 4.90, 4.83, 4.81,
+     4.67, 4.62, 4.48, 4.26, 4.13, 3.49, 3.35, 3.27, 3.19, 2.76,
+     2.52, 2.47, 2.46, 2.39, 2.32, 2.31, 2.21, 2.06, 1.98, 1.98,
+     1.77, 1.35, 1.23, 1.03, 1.00, 0.91, 0.88, 0.87, 0.83, 0.68,
+     0.66, 0.66, 0.65, 0.64, 0.59, 0.37, 0.27, 0.27, 0.19, 0.17,
+     0.16, 0.13, 0.06, 0.01, 0.01, 0.01)
+
+var array<line> drawnLines = array.new<line>()
+var array<label> drawnLabels = array.new<label>()
+var table panel = table.new(position.top_right, 1, 6)
+
+f_width(float lots) =>
+    lots >= 60.0 ? 4 : lots >= 25.0 ? 3 : lots >= 10.0 ? 2 : 1
+
+f_color(color base, float lots) =>
+    float ratio = math.min(math.abs(lots) / maxAbsLots, 1.0)
+    int alpha = math.max(15, 85 - int(math.round(ratio * 70.0)))
+    color.new(base, alpha)
+
+f_bar_len(float lots) =>
+    int(math.max(1.0, math.round(math.min(math.abs(lots) / maxAbsLots, 1.0) * maxBarLength)))
+
+f_clear() =>
+    if array.size(drawnLines) > 0
+        for i = 0 to array.size(drawnLines) - 1
+            line.delete(array.get(drawnLines, i))
+    if array.size(drawnLabels) > 0
+        for i = 0 to array.size(drawnLabels) - 1
+            label.delete(array.get(drawnLabels, i))
+    array.clear(drawnLines)
+    array.clear(drawnLabels)
+
+if barstate.islast
+    f_clear()
+
+    int axisX = bar_index + axisOffsetBars
+    float minDepthPrice = 10.0
+    float maxDepthPrice = 0.0
+    int bidDrawn = 0
+    int askDrawn = 0
+
+    if displaySide == "Both" or displaySide == "Bids only"
+        for i = 0 to array.size(bidPrices) - 1
+            float price = array.get(bidPrices, i)
+            float lots = array.get(bidLots, i)
+            if lots >= minLots and bidDrawn < maxLevels
+                minDepthPrice := math.min(minDepthPrice, price)
+                maxDepthPrice := math.max(maxDepthPrice, price)
+                bidDrawn += 1
+
+    if displaySide == "Both" or displaySide == "Asks only"
+        for i = 0 to array.size(askPrices) - 1
+            float price = array.get(askPrices, i)
+            float lots = array.get(askLots, i)
+            if lots >= minLots and askDrawn < maxLevels
+                minDepthPrice := math.min(minDepthPrice, price)
+                maxDepthPrice := math.max(maxDepthPrice, price)
+                askDrawn += 1
+
+    if maxDepthPrice == 0.0
+        minDepthPrice := close - syminfo.mintick * 100.0
+        maxDepthPrice := close + syminfo.mintick * 100.0
+
+    bidDrawn := 0
+    askDrawn := 0
+    color axisColor = color.new(color.white, 35)
+    line axis = line.new(axisX, minDepthPrice, axisX, maxDepthPrice, xloc=xloc.bar_index, color=axisColor, width=1, style=line.style_dotted)
+    array.push(drawnLines, axis)
+    if showAxisLabels
+        int sellHeadX = math.max(axisX - maxBarLength, 0)
+        label sellHead = label.new(sellHeadX, maxDepthPrice, "SELL / Asks", xloc=xloc.bar_index, style=label.style_label_right, color=color.new(askColor, 25), textcolor=color.white, size=size.small)
+        label buyHead = label.new(axisX + maxBarLength, maxDepthPrice, "BUY / Bids", xloc=xloc.bar_index, style=label.style_label_left, color=color.new(bidColor, 25), textcolor=color.white, size=size.small)
+        array.push(drawnLabels, sellHead)
+        array.push(drawnLabels, buyHead)
+
+    if displaySide == "Both" or displaySide == "Bids only"
+        for i = 0 to array.size(bidPrices) - 1
+            float price = array.get(bidPrices, i)
+            float lots = array.get(bidLots, i)
+            if lots >= minLots and bidDrawn < maxLevels
+                color c = f_color(bidColor, lots)
+                int barLen = f_bar_len(lots)
+                int rightX = math.min(axisX + barLen, bar_index + 500)
+                line ln = line.new(axisX, price, rightX, price, xloc=xloc.bar_index, color=c, width=f_width(lots))
+                array.push(drawnLines, ln)
+                bidDrawn += 1
+
+    if displaySide == "Both" or displaySide == "Asks only"
+        for i = 0 to array.size(askPrices) - 1
+            float price = array.get(askPrices, i)
+            float lots = array.get(askLots, i)
+            if lots >= minLots and askDrawn < maxLevels
+                color c = f_color(askColor, lots)
+                int barLen = f_bar_len(lots)
+                int leftX = math.max(axisX - barLen, 0)
+                line ln = line.new(axisX, price, leftX, price, xloc=xloc.bar_index, color=c, width=f_width(lots))
+                array.push(drawnLines, ln)
+                askDrawn += 1
+
+    if showPanel
+        color headBg = color.new(color.black, 15)
+        color bodyBg = color.new(color.black, 80)
+        table.cell(panel, 0, 0, "Myfxbook AUDUSD snapshot", text_color=color.white, bgcolor=headBg)
+        table.cell(panel, 0, 1, "Short: 53% / 1398.83 lots / 4418 pos", text_color=color.white, bgcolor=color.new(askColor, 75))
+        table.cell(panel, 0, 2, "Long: 47% / 1263.45 lots / 5290 pos", text_color=color.white, bgcolor=color.new(bidColor, 75))
+        table.cell(panel, 0, 3, "Avg short 0.6776 / Avg long 0.7106", text_color=color.white, bgcolor=bodyBg)
+        table.cell(panel, 0, 4, "Left: sell / Right: buy / Min lots: " + str.tostring(minLots), text_color=color.white, bgcolor=bodyBg)
+        string symbolNote = warnSymbol and not str.contains(syminfo.ticker, "AUDUSD") ? "Warning: apply on AUDUSD chart" : "Timeframe independent price levels"
+        table.cell(panel, 0, 5, symbolNote, text_color=color.white, bgcolor=bodyBg)
+    else
+        for r = 0 to 5
+            table.cell(panel, 0, r, "", bgcolor=color.new(color.black, 100))

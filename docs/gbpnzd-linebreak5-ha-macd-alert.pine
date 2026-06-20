@@ -1,0 +1,82 @@
+//@version=6
+indicator("GBPNZD 4H Line Break[5] + HA MACD State Alert", overlay=false, max_labels_count=50)
+
+// Monitors GBPNZD by default, even when the script is applied to another chart.
+monitorSymbol = input.symbol("OANDA:GBPNZD", "Monitor symbol")
+monitorTf = input.timeframe("240", "Monitor timeframe")
+
+lineBreakLines = input.int(5, "Line Break lines", minval=1, maxval=20)
+breakoutLookback = input.int(1, "New high/low lookback", minval=1, tooltip="1 = update the previous Line Break bar's high/low. Increase this to require a breakout of more past Line Break bars.")
+
+macdFast = input.int(12, "MACD fast", minval=1)
+macdSlow = input.int(26, "MACD slow", minval=1)
+macdSignal = input.int(9, "MACD signal", minval=1)
+
+showStatus = input.bool(true, "Show status table")
+enableRuntimeAlerts = input.bool(true, "Enable alert() messages")
+
+lineBreakTicker = ticker.linebreak(monitorSymbol, lineBreakLines)
+haTicker = ticker.heikinashi(monitorSymbol)
+
+f_linebreak_state() =>
+    bool newHigh = high > ta.highest(high[1], breakoutLookback)
+    bool newLow = low < ta.lowest(low[1], breakoutLookback)
+    [newHigh, newLow, high, low, close, time]
+
+f_ha_macd_state() =>
+    [macdLine, signalLine, hist] = ta.macd(close, macdFast, macdSlow, macdSignal)
+    bool macdBullish = macdLine > signalLine
+    bool macdBearish = macdLine < signalLine
+    bool goldenCross = ta.crossover(macdLine, signalLine)
+    bool deadCross = ta.crossunder(macdLine, signalLine)
+    [macdLine, signalLine, hist, macdBullish, macdBearish, goldenCross, deadCross]
+
+[lbNewHighRaw, lbNewLowRaw, lbHigh, lbLow, lbClose, lbTime] = request.security(lineBreakTicker, monitorTf, f_linebreak_state(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+[haMacd, haSignal, haHist, macdBullish, macdBearish, goldenCross, deadCross] = request.security(haTicker, monitorTf, f_ha_macd_state(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+
+newLineBreakBar = ta.change(lbTime) != 0
+lbNewHigh = newLineBreakBar and lbNewHighRaw
+lbNewLow = newLineBreakBar and lbNewLowRaw
+
+bullSignal = lbNewHigh and macdBullish
+bearSignal = lbNewLow and macdBearish
+anySignal = bullSignal or bearSignal
+
+histColor =
+     haHist >= 0
+     ? (haHist > haHist[1] ? color.rgb(38, 166, 154) : color.new(color.rgb(38, 166, 154), 55))
+     : (haHist < haHist[1] ? color.rgb(239, 83, 80) : color.new(color.rgb(239, 83, 80), 55))
+
+plot(haHist, "4H Heikin-Ashi MACD histogram", style=plot.style_columns, color=histColor)
+plot(haMacd, "4H Heikin-Ashi MACD", color=color.rgb(41, 98, 255), linewidth=2)
+plot(haSignal, "4H Heikin-Ashi MACD signal", color=color.rgb(255, 152, 0), linewidth=2)
+hline(0, "Zero", color=color.new(color.gray, 50))
+
+plotshape(goldenCross, title="HA MACD golden cross", style=shape.circle, location=location.bottom, color=color.new(color.lime, 0), text="GC", textcolor=color.white, size=size.tiny)
+plotshape(deadCross, title="HA MACD dead cross", style=shape.circle, location=location.top, color=color.new(color.red, 0), text="DC", textcolor=color.white, size=size.tiny)
+plotshape(bullSignal, title="New high + MACD already bullish", style=shape.triangleup, location=location.bottom, color=color.lime, text="HIGH", textcolor=color.white, size=size.small)
+plotshape(bearSignal, title="New low + MACD already bearish", style=shape.triangledown, location=location.top, color=color.red, text="LOW", textcolor=color.white, size=size.small)
+
+alertcondition(bullSignal, "GBPNZD bullish alert", "GBPNZD 4H Line Break[5]: new high confirmed while Heikin-Ashi MACD is already above signal.")
+alertcondition(bearSignal, "GBPNZD bearish alert", "GBPNZD 4H Line Break[5]: new low confirmed while Heikin-Ashi MACD is already below signal.")
+alertcondition(anySignal, "GBPNZD any alert", "GBPNZD 4H Line Break[5] new high/low confirmed while Heikin-Ashi MACD direction agrees.")
+
+if enableRuntimeAlerts and bullSignal
+    alert("GBPNZD 4H: Line Break[" + str.tostring(lineBreakLines) + "] new high confirmed while Heikin-Ashi MACD is already above signal.", alert.freq_once_per_bar_close)
+
+if enableRuntimeAlerts and bearSignal
+    alert("GBPNZD 4H: Line Break[" + str.tostring(lineBreakLines) + "] new low confirmed while Heikin-Ashi MACD is already below signal.", alert.freq_once_per_bar_close)
+
+var table statusTable = table.new(position.top_right, 1, 6)
+
+if barstate.islast
+    if showStatus
+        table.cell(statusTable, 0, 0, "GBPNZD 4H alert monitor", text_color=color.white, bgcolor=color.new(color.black, 15))
+        table.cell(statusTable, 0, 1, "Symbol: " + monitorSymbol + " / TF: " + monitorTf, text_color=color.white, bgcolor=color.new(color.black, 75))
+        table.cell(statusTable, 0, 2, "Line Break[" + str.tostring(lineBreakLines) + "] close: " + str.tostring(lbClose, format.mintick), text_color=color.white, bgcolor=color.new(color.black, 75))
+        table.cell(statusTable, 0, 3, "New high: " + str.tostring(lbNewHigh) + " / New low: " + str.tostring(lbNewLow), text_color=color.white, bgcolor=color.new(color.black, 75))
+        table.cell(statusTable, 0, 4, "HA MACD: " + (macdBullish ? "bullish" : macdBearish ? "bearish" : "flat") + " / hist: " + str.tostring(haHist, format.mintick), text_color=color.white, bgcolor=color.new(color.black, 75))
+        table.cell(statusTable, 0, 5, bullSignal ? "ALERT: new high + MACD bullish" : bearSignal ? "ALERT: new low + MACD bearish" : "Waiting", text_color=color.white, bgcolor=anySignal ? color.new(color.orange, 15) : color.new(color.black, 75))
+    else
+        for row = 0 to 5
+            table.cell(statusTable, 0, row, "", bgcolor=color.new(color.black, 100))

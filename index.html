@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f766e" />
+    <meta
+      name="description"
+      content="Android Chromeで使えるXM向けの証拠金・損益・ロット計算PWA"
+    />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="stylesheet" href="./styles.css?v=3" />
+    <title>XM計算機</title>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">XM Trading Helper</p>
+          <h1>XM計算機</h1>
+        </div>
+        <span class="status-pill" id="installState">PWA対応</span>
+      </header>
+
+      <div class="update-banner" id="updateBanner" hidden aria-live="polite">
+        <span>新しい版を使えます。</span>
+        <button type="button" id="reloadAppButton">更新</button>
+      </div>
+
+      <section class="summary" aria-live="polite">
+        <div>
+          <span class="label">必要証拠金</span>
+          <strong id="marginResult">0</strong>
+          <small id="marginUnit">基軸通貨</small>
+        </div>
+        <div>
+          <span class="label">想定損益</span>
+          <strong id="profitResult">0</strong>
+          <small>決済通貨</small>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="segmented" role="tablist" aria-label="計算モード">
+          <button class="segment active" type="button" data-mode="margin">証拠金</button>
+          <button class="segment" type="button" data-mode="profit">損益</button>
+          <button class="segment" type="button" data-mode="risk">ロット</button>
+        </div>
+
+        <form id="calculatorForm" class="form-grid mode-margin">
+          <label data-field="account">
+            <span>口座タイプ</span>
+            <select id="accountType">
+              <option value="standard">Standard / Ultra Low Standard</option>
+              <option value="micro">Micro / Ultra Low Micro</option>
+              <option value="custom">カスタム</option>
+            </select>
+          </label>
+
+          <label data-field="pair">
+            <span>通貨ペア</span>
+            <select id="pair">
+              <option value="EURUSD" data-pip="0.0001" data-base="EUR" data-quote="USD">
+                EURUSD
+              </option>
+              <option value="USDJPY" data-pip="0.01" data-base="USD" data-quote="JPY">USDJPY</option>
+              <option value="GBPUSD" data-pip="0.0001" data-base="GBP" data-quote="USD">
+                GBPUSD
+              </option>
+              <option value="EURJPY" data-pip="0.01" data-base="EUR" data-quote="JPY">EURJPY</option>
+              <option value="AUDUSD" data-pip="0.0001" data-base="AUD" data-quote="USD">
+                AUDUSD
+              </option>
+              <option value="XAUUSD" data-pip="0.01" data-base="XAU" data-quote="USD">GOLD</option>
+              <option value="custom" data-pip="0.0001" data-base="基軸通貨" data-quote="決済通貨">
+                カスタム
+              </option>
+            </select>
+          </label>
+
+          <label data-field="lots">
+            <span>ロット数</span>
+            <input id="lots" type="number" min="0" step="0.01" inputmode="decimal" value="0.1" />
+          </label>
+
+          <label data-field="leverage">
+            <span>レバレッジ</span>
+            <select id="leverage">
+              <option value="30">1:30</option>
+              <option value="50">1:50</option>
+              <option value="100">1:100</option>
+              <option value="200">1:200</option>
+              <option value="500" selected>1:500</option>
+              <option value="888">1:888</option>
+              <option value="1000">1:1000</option>
+            </select>
+          </label>
+
+          <label data-field="contract">
+            <span>契約サイズ</span>
+            <input id="contractSize" type="number" min="1" step="1" inputmode="numeric" value="100000" />
+          </label>
+
+          <label data-field="entry">
+            <span>エントリー</span>
+            <input id="entryPrice" type="number" min="0" step="0.00001" inputmode="decimal" value="1.08500" />
+          </label>
+
+          <label data-field="exit">
+            <span>決済 / 損切り</span>
+            <input id="exitPrice" type="number" min="0" step="0.00001" inputmode="decimal" value="1.08600" />
+          </label>
+
+          <label data-field="risk">
+            <span>許容損失額</span>
+            <input id="riskAmount" type="number" min="0" step="100" inputmode="decimal" value="10000" />
+          </label>
+
+          <label data-field="conversion">
+            <span>為替換算</span>
+            <input id="conversionRate" type="number" min="0" step="0.0001" inputmode="decimal" value="1" />
+          </label>
+        </form>
+      </section>
+
+      <section class="results">
+        <article>
+          <span>ピップ差</span>
+          <strong id="pipsResult">0 pips</strong>
+        </article>
+        <article>
+          <span>1 pip価値</span>
+          <strong id="pipValueResult">0</strong>
+        </article>
+        <article>
+          <span>許容ロット</span>
+          <strong id="riskLotResult">0 lot</strong>
+        </article>
+      </section>
+
+      <section class="note">
+        <h2>メモ</h2>
+        <p>
+          計算結果は概算です。実際の必要証拠金、レバレッジ、契約サイズ、スプレッド、手数料、スワップは
+          XMの会員ページや取引プラットフォームで必ず確認してください。
+        </p>
+      </section>
+    </main>
+
+    <script src="./app.js?v=3" defer></script>
+  </body>
+</html>
